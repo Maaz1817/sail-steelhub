@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -6,16 +6,6 @@ import { Download, FileSpreadsheet, Loader2, Search } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useI18n } from "@/lib/i18n";
 import { getForms, getFormDownloadUrl } from "@/lib/forms.functions";
-
-const HR_ARTICLES_CATEGORY = "HR Articles";
-
-function isHrForm(category: string | null) {
-  return ["hr", "hr forms", "hr articles", "human resources"].includes(category?.trim().toLowerCase() ?? "");
-}
-
-function displayCategory(category: string | null) {
-  return isHrForm(category) ? HR_ARTICLES_CATEGORY : category;
-}
 
 export const Route = createFileRoute("/_authenticated/forms")({
   head: () => ({
@@ -44,32 +34,18 @@ function FormsPage() {
 
   const { data, isPending } = useQuery({ queryKey: ["forms"], queryFn: () => fetchForms() });
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("__all");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const forms = data?.forms ?? [];
-  const categories = useMemo(
-    () => [
-      HR_ARTICLES_CATEGORY,
-      ...(Array.from(new Set(forms.map((f) => f.category).filter(Boolean))) as string[]).filter(
-        (item) => !isHrForm(item),
-      ),
-    ],
-    [forms],
-  );
-
   const filtered = forms.filter((f) => {
-    const inCategory =
-      category === "__all" ||
-      (category === HR_ARTICLES_CATEGORY ? isHrForm(f.category) : f.category === category);
     const q = query.trim().toLowerCase();
     const inQuery =
       !q ||
       [f.title, f.description, f.department, f.category]
         .filter(Boolean)
         .some((v) => (v as string).toLowerCase().includes(q));
-    return inCategory && inQuery;
+    return inQuery;
   });
 
   async function download(id: string) {
@@ -112,26 +88,6 @@ function FormsPage() {
         />
       </label>
 
-      {categories.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {["__all", ...categories].map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setCategory(c)}
-              aria-pressed={category === c}
-              className={`min-h-12 rounded-full border-2 px-4 text-sm font-bold ${
-                category === c
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground"
-              }`}
-            >
-              {c === "__all" ? t("forms.all") : c}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       {error ? <p className="mt-3 text-base font-semibold text-destructive">{error}</p> : null}
 
       {isPending ? (
@@ -151,9 +107,7 @@ function FormsPage() {
                   {f.description ? (
                     <p className="mt-1 text-base text-muted-foreground">{f.description}</p>
                   ) : null}
-                  <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                    {[displayCategory(f.category), f.department].filter(Boolean).join(" · ")}
-                  </p>
+                  {f.department ? <p className="mt-1 text-sm font-semibold text-muted-foreground">{f.department}</p> : null}
                 </div>
               </div>
               <button
