@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -56,23 +56,17 @@ function CircularList({ onOpen }: { onOpen: (id: string) => void }) {
     queryFn: () => fetchCirculars(),
   });
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<string>("__all");
 
   const circulars = data?.circulars ?? [];
-  const categories = useMemo(
-    () => Array.from(new Set(circulars.map((c) => c.category).filter(Boolean))) as string[],
-    [circulars],
-  );
 
   const filtered = circulars.filter((c) => {
-    const inCategory = category === "__all" || c.category === category;
     const q = query.trim().toLowerCase();
     const inQuery =
       !q ||
       [c.title, c.summary, c.circular_number, c.department, c.category]
         .filter(Boolean)
         .some((v) => (v as string).toLowerCase().includes(q));
-    return inCategory && inQuery;
+    return inQuery;
   });
 
   if (isPending) {
@@ -99,25 +93,6 @@ function CircularList({ onOpen }: { onOpen: (id: string) => void }) {
         />
       </div>
 
-      {categories.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {["__all", ...categories].map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`rounded-full border-2 px-4 py-2 text-sm font-semibold ${
-                category === cat
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-foreground"
-              }`}
-            >
-              {cat === "__all" ? t("circulars.all") : cat}
-            </button>
-          ))}
-        </div>
-      )}
-
       {circulars.length === 0 && (
         <p className="rounded-xl border-2 border-border bg-card p-5 text-base">
           {t("circulars.empty")}
@@ -140,11 +115,6 @@ function CircularList({ onOpen }: { onOpen: (id: string) => void }) {
               <div className="flex items-center gap-2 text-sm font-semibold text-primary">
                 <FileText className="h-4 w-4" />
                 <span>{c.circular_number}</span>
-                {c.category && (
-                  <span className="ml-auto rounded-full bg-secondary px-3 py-1 text-xs font-bold text-secondary-foreground">
-                    {c.category}
-                  </span>
-                )}
               </div>
               <h2 className="mt-2 text-lg font-bold leading-snug">{c.title}</h2>
               {c.summary && (
@@ -225,11 +195,6 @@ function CircularDetail({
             <span>
               {t("circulars.number")} {circular.circular_number}
             </span>
-            {circular.category && (
-              <span className="rounded-full bg-secondary px-3 py-1 text-xs font-bold text-secondary-foreground">
-                {circular.category}
-              </span>
-            )}
           </div>
 
           <h1 className="text-2xl font-bold leading-tight">{circular.title}</h1>
