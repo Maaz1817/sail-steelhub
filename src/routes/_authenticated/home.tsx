@@ -7,7 +7,6 @@ import {
   Cake,
   Award,
   BookOpen,
-  Bot,
   CalendarDays,
   FileText,
   FileSpreadsheet,
@@ -46,7 +45,6 @@ export const Route = createFileRoute("/_authenticated/home")({
 
 const QUICK_ACTIONS = [
   { to: "/knowledge", icon: BookOpen, key: "nav.knowledge", tone: "quick-learning", search: {} },
-  { to: "/ai", icon: Bot, key: "nav.ai", tone: "quick-ai", search: {} },
   { to: "/circulars", icon: FileText, key: "nav.circulars", tone: "quick-circulars", search: {} },
   { to: "/forms", icon: FileSpreadsheet, key: "nav.forms", tone: "quick-forms", search: {} },
   { to: "/events", icon: CalendarDays, key: "nav.events", tone: "quick-activities", search: { event: undefined } },
