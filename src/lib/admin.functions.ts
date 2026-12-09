@@ -233,11 +233,11 @@ export const adminListContent = createServerFn({ method: "GET" })
     const [circulars, events, modules] = await Promise.all([
       admin
         .from("circulars")
-        .select("id, circular_number, title, category, department, issued_date, is_published")
+        .select("id, circular_number, title, summary, body, category, department, issued_date, file_url, is_published")
         .order("issued_date", { ascending: false }),
       admin
         .from("events")
-        .select("id, title, category, location, event_date, activity_type, is_published")
+        .select("id, title, description, category, location, event_date, activity_type, is_published")
         .order("event_date", { ascending: false }),
       admin
         .from("learning_modules")
@@ -317,6 +317,66 @@ export const adminCreateCircular = createServerFn({ method: "POST" })
     return { id: row.id as string };
   });
 
+/** Edit the text details of an existing circular. Its attachment stays unchanged unless a new file is selected. */
+export const adminUpdateCircular = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        circular_number: z.string().min(2).max(60),
+        title: z.string().min(3).max(200),
+        summary: z.string().max(500).optional(),
+        body: z.string().max(20000).optional(),
+        category: z.string().min(1).max(60),
+        department: z.string().max(80).optional(),
+        issued_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        file_url: z.string().min(1).max(400).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const admin = await requireAdmin(context);
+    const patch = {
+      circular_number: data.circular_number.trim(),
+      title: data.title.trim(),
+      summary: data.summary || null,
+      body: data.body || null,
+      category: data.category.trim(),
+      department: data.department || null,
+      issued_date: data.issued_date,
+      ...(data.file_url ? { file_url: data.file_url } : {}),
+    };
+    const { error } = await admin.from("circulars").update(patch).eq("id", data.id);
+    if (error) throw new Error(error.message);
+    await logAction(admin, context.userId, "circular.update", "circulars", data.id, {
+      circular_number: patch.circular_number,
+    });
+    return { ok: true };
+  });
+
+/** Delete a circular and its optional stored attachment. */
+export const adminDeleteCircular = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { id: string }) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const admin = await requireAdmin(context);
+    const { data: row, error: lookupError } = await admin
+      .from("circulars")
+      .select("id, title, file_url")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    if (!row) throw new Error("Circular not found.");
+    if (row.file_url && !/^https?:\/\//i.test(row.file_url)) {
+      await admin.storage.from("circular-files").remove([row.file_url]);
+    }
+    const { error } = await admin.from("circulars").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    await logAction(admin, context.userId, "circular.delete", "circulars", data.id, { title: row.title });
+    return { ok: true };
+  });
+
 /** Signed upload slot for an optional circular attachment. */
 export const adminCreateCircularUpload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -366,6 +426,49 @@ export const adminCreateEvent = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     await logAction(admin, context.userId, "event.create", "events", row.id, { title: data.title });
     return { id: row.id as string };
+  });
+
+/** Edit an activity's details. Existing gallery photos remain unchanged. */
+export const adminUpdateEvent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => eventInput.extend({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const admin = await requireAdmin(context);
+    const { id, ...fields } = data;
+    const patch = {
+      title: fields.title.trim(),
+      description: fields.description?.trim() || null,
+      category: fields.category?.trim() || null,
+      activity_type: fields.activity_type ?? "ld",
+      location: fields.location?.trim() || null,
+      event_date: fields.event_date,
+      is_published: fields.is_published ?? true,
+    };
+    const { error } = await admin.from("events").update(patch).eq("id", id);
+    if (error) throw new Error(error.message);
+    await logAction(admin, context.userId, "event.update", "events", id, { title: patch.title });
+    return { ok: true };
+  });
+
+/** Delete an activity and its gallery rows. */
+export const adminDeleteEvent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { id: string }) => z.object({ id: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const admin = await requireAdmin(context);
+    const { data: row, error: lookupError } = await admin
+      .from("events")
+      .select("id, title")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (lookupError) throw new Error(lookupError.message);
+    if (!row) throw new Error("Activity not found.");
+    const { error: photosError } = await admin.from("event_photos").delete().eq("event_id", data.id);
+    if (photosError) throw new Error(photosError.message);
+    const { error } = await admin.from("events").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    await logAction(admin, context.userId, "event.delete", "events", data.id, { title: row.title });
+    return { ok: true };
   });
 
 /** Signed upload slot for one event image. Only ordinary image formats are accepted. */

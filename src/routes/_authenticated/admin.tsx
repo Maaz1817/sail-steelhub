@@ -28,7 +28,11 @@ import {
   adminSetPublished,
   adminCreateCircular,
   adminCreateCircularUpload,
+  adminUpdateCircular,
+  adminDeleteCircular,
   adminCreateEvent,
+  adminUpdateEvent,
+  adminDeleteEvent,
   adminCreateEventPhotoUpload,
   adminAddEventPhoto,
   adminGetEventHomeCover,
@@ -76,7 +80,8 @@ export const Route = createFileRoute("/_authenticated/admin")({
 type Tab =
   | "overview"
   | "employees"
-  | "content"
+  | "circulars"
+  | "activities"
   | "learning"
   | "forms"
   | "announcements"
@@ -86,7 +91,8 @@ type Tab =
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "employees", label: "Employees" },
-  { id: "content", label: "Content" },
+  { id: "circulars", label: "Circulars" },
+  { id: "activities", label: "Activities" },
   { id: "learning", label: "Learning" },
   { id: "forms", label: "Articles" },
   { id: "announcements", label: "Announcements" },
@@ -131,7 +137,8 @@ function AdminPage() {
       <div className="mt-5">
         {tab === "overview" ? <OverviewTab /> : null}
         {tab === "employees" ? <EmployeesTab /> : null}
-        {tab === "content" ? <ContentTab /> : null}
+        {tab === "circulars" ? <ContentTab section="circulars" /> : null}
+        {tab === "activities" ? <ContentTab section="activities" /> : null}
         {tab === "learning" ? <LearningTab /> : null}
         {tab === "forms" ? <FormsTab /> : null}
         {tab === "announcements" ? <AnnouncementsTab /> : null}
@@ -492,13 +499,17 @@ const EVENT_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024;
 const LEARNING_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
-function ContentTab() {
+function ContentTab({ section }: { section: "circulars" | "activities" }) {
   const qc = useQueryClient();
   const listFn = useServerFn(adminListContent);
   const publishFn = useServerFn(adminSetPublished);
   const createCircularFn = useServerFn(adminCreateCircular);
   const circularUploadFn = useServerFn(adminCreateCircularUpload);
+  const updateCircularFn = useServerFn(adminUpdateCircular);
+  const deleteCircularFn = useServerFn(adminDeleteCircular);
   const createEventFn = useServerFn(adminCreateEvent);
+  const updateEventFn = useServerFn(adminUpdateEvent);
+  const deleteEventFn = useServerFn(adminDeleteEvent);
   const photoUploadFn = useServerFn(adminCreateEventPhotoUpload);
   const addPhotoFn = useServerFn(adminAddEventPhoto);
   const getHomeCoverFn = useServerFn(adminGetEventHomeCover);
@@ -506,6 +517,8 @@ function ContentTab() {
 
   const [showCircularForm, setShowCircularForm] = useState(false);
   const [showEventForm, setShowEventForm] = useState(false);
+  const [editingCircularId, setEditingCircularId] = useState<string | null>(null);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [circularForm, setCircularForm] = useState({ ...CIRCULAR_FORM });
   const [circularFile, setCircularFile] = useState<File | null>(null);
   const [eventForm, setEventForm] = useState({ ...EVENT_FORM });
@@ -593,6 +606,40 @@ function ContentTab() {
     onError: (e: Error) => setMessage(e.message),
   });
 
+  const updateCircular = useMutation({
+    mutationFn: async ({ id, fields, file }: { id: string; fields: typeof CIRCULAR_FORM; file: File | null }) => {
+      let file_url: string | undefined;
+      if (file) {
+        if (file.size > MAX_UPLOAD_BYTES) throw new Error("Attachment must be 15 MB or smaller.");
+        const slot = await circularUploadFn({ data: { fileName: file.name } });
+        const { error } = await supabase.storage
+          .from("circular-files")
+          .uploadToSignedUrl(slot.path, slot.token, file);
+        if (error) throw new Error(error.message);
+        file_url = slot.path;
+      }
+      return updateCircularFn({ data: { id, ...fields, file_url } });
+    },
+    onSuccess: () => {
+      setEditingCircularId(null);
+      setShowCircularForm(false);
+      setCircularForm({ ...CIRCULAR_FORM });
+      setCircularFile(null);
+      setMessage("Circular updated.");
+      qc.invalidateQueries({ queryKey: ["admin-content"] });
+    },
+    onError: (e: Error) => setMessage(e.message),
+  });
+
+  const deleteCircular = useMutation({
+    mutationFn: (id: string) => deleteCircularFn({ data: { id } }),
+    onSuccess: () => {
+      setMessage("Circular deleted.");
+      qc.invalidateQueries({ queryKey: ["admin-content"] });
+    },
+    onError: (e: Error) => setMessage(e.message),
+  });
+
   const createEvent = useMutation({
     mutationFn: async ({
       fields,
@@ -659,6 +706,30 @@ function ContentTab() {
     onError: (e: Error) => setMessage(e.message),
   });
 
+  const updateEvent = useMutation({
+    mutationFn: ({ id, fields }: { id: string; fields: typeof EVENT_FORM }) =>
+      updateEventFn({ data: { id, ...fields } }),
+    onSuccess: () => {
+      setEditingEventId(null);
+      setShowEventForm(false);
+      setEventForm({ ...EVENT_FORM });
+      setEventPhotos([]);
+      setMessage("Activity updated. Existing photos are unchanged.");
+      qc.invalidateQueries({ queryKey: ["admin-content"] });
+    },
+    onError: (e: Error) => setMessage(e.message),
+  });
+
+  const deleteEvent = useMutation({
+    mutationFn: (id: string) => deleteEventFn({ data: { id } }),
+    onSuccess: () => {
+      setHomeCoverActivity(null);
+      setMessage("Activity deleted.");
+      qc.invalidateQueries({ queryKey: ["admin-content"] });
+    },
+    onError: (e: Error) => setMessage(e.message),
+  });
+
   const setHomeCover = useMutation({
     mutationFn: ({
       eventId,
@@ -682,28 +753,30 @@ function ContentTab() {
   });
 
   function Group({
-    title,
     table,
     rows,
     onEditHomeCover,
+    onEdit,
+    onDelete,
   }: {
-    title: string;
-    table: "circulars" | "events" | "learning_modules";
+    table: "circulars" | "events";
     rows: { id: string; title: string; is_published: boolean; category?: string | null }[];
     onEditHomeCover?: (activity: { id: string; title: string }) => void;
+    onEdit: (id: string) => void;
+    onDelete: (id: string, title: string) => void;
   }) {
     return (
       <section className="mt-5">
-        <h2 className="text-xl font-bold">{title}</h2>
-        <ul className="mt-3 space-y-3">
+        <ul className="space-y-3">
           {rows.map((r) => (
-            <li key={r.id} className="card-elevated flex items-center gap-3 p-4">
-              <div className="min-w-0 flex-1">
+            <li key={r.id} className="card-elevated p-4">
+              <div className="min-w-0">
                 <p className="truncate text-base font-bold">{r.title}</p>
                 <p className="text-sm text-muted-foreground">
                   {r.category ?? "—"} · {r.is_published ? "Published" : "Draft"}
                 </p>
               </div>
+              <div className="mt-3 flex flex-wrap gap-2">
               {table === "events" && onEditHomeCover ? (
                 <button
                   type="button"
@@ -717,6 +790,14 @@ function ContentTab() {
               ) : null}
               <button
                 type="button"
+                aria-label={`Edit ${r.title}`}
+                onClick={() => onEdit(r.id)}
+                className="flex size-12 shrink-0 items-center justify-center rounded-lg border-2 border-primary text-primary"
+              >
+                <Pencil aria-hidden className="size-5" />
+              </button>
+              <button
+                type="button"
                 aria-label={r.is_published ? `Unpublish ${r.title}` : `Publish ${r.title}`}
                 onClick={() => publish.mutate({ table, id: r.id, is_published: !r.is_published })}
                 className="flex size-12 shrink-0 items-center justify-center rounded-lg border-2 border-border"
@@ -727,6 +808,15 @@ function ContentTab() {
                   <EyeOff aria-hidden className="size-5 text-muted-foreground" />
                 )}
               </button>
+              <button
+                type="button"
+                aria-label={`Delete ${r.title}`}
+                onClick={() => onDelete(r.id, r.title)}
+                className="flex size-12 shrink-0 items-center justify-center rounded-lg border-2 border-destructive text-destructive"
+              >
+                <Trash2 aria-hidden className="size-5" />
+              </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -738,36 +828,34 @@ function ContentTab() {
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => {
+      <button
+        type="button"
+        onClick={() => {
+          if (section === "circulars") {
+            setEditingCircularId(null);
+            setCircularForm({ ...CIRCULAR_FORM });
+            setCircularFile(null);
             setShowCircularForm((v) => !v);
-            setShowEventForm(false);
-          }}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-xl bg-primary text-base font-bold text-primary-foreground"
-        >
-          <Plus aria-hidden className="size-5" /> New circular
-        </button>
-        <button
-          type="button"
-          onClick={() => {
+          } else {
+            setEditingEventId(null);
+            setEventForm({ ...EVENT_FORM });
+            setEventPhotos([]);
             setShowEventForm((v) => !v);
-            setShowCircularForm(false);
-          }}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 border-primary text-base font-bold text-primary"
-        >
-          <Plus aria-hidden className="size-5" /> New activity
-        </button>
-      </div>
+          }
+        }}
+        className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary text-base font-bold text-primary-foreground"
+      >
+        <Plus aria-hidden className="size-5" /> {section === "circulars" ? "New circular" : "New activity"}
+      </button>
       {message ? <p className="mt-3 text-base font-semibold text-accent">{message}</p> : null}
 
-      {showCircularForm ? (
+      {section === "circulars" && showCircularForm ? (
         <form
           className="card-elevated mt-4 space-y-3 p-4"
           onSubmit={(e) => {
             e.preventDefault();
-            createCircular.mutate({ fields: circularForm, file: circularFile });
+            if (editingCircularId) updateCircular.mutate({ id: editingCircularId, fields: circularForm, file: circularFile });
+            else createCircular.mutate({ fields: circularForm, file: circularFile });
           }}
         >
           {(
@@ -821,46 +909,38 @@ function ContentTab() {
           </label>
           <button
             type="submit"
-            disabled={createCircular.isPending}
+            disabled={createCircular.isPending || updateCircular.isPending}
             className="min-h-14 w-full rounded-xl bg-primary text-lg font-bold text-primary-foreground"
           >
-            {createCircular.isPending ? "Publishing…" : "Publish circular"}
+            {createCircular.isPending || updateCircular.isPending
+              ? "Saving…"
+              : editingCircularId
+                ? "Save circular changes"
+                : "Publish circular"}
           </button>
         </form>
       ) : null}
 
-      {showEventForm ? (
+      {section === "activities" && showEventForm ? (
         <form
           className="card-elevated mt-4 space-y-3 p-4"
           onSubmit={(e) => {
             e.preventDefault();
-            createEvent.mutate({
-              fields: eventForm,
-              photos: eventPhotos,
-              coverIndex: eventCoverIndex,
-              cropX: eventCropX,
-              cropY: eventCropY,
-              cropScale: eventCropScale,
-            });
+            if (editingEventId) updateEvent.mutate({ id: editingEventId, fields: eventForm });
+            else
+              createEvent.mutate({
+                fields: eventForm,
+                photos: eventPhotos,
+                coverIndex: eventCoverIndex,
+                cropX: eventCropX,
+                cropY: eventCropY,
+                cropScale: eventCropScale,
+              });
           }}
         >
-          <h2 className="text-lg font-bold">New activity and photo gallery</h2>
-          <label className="block">
-            <span className="text-sm font-semibold text-muted-foreground">Activity section</span>
-            <select
-              value={eventForm.activity_type}
-              onChange={(e) =>
-                setEventForm({
-                  ...eventForm,
-                  activity_type: e.target.value as "ld" | "other",
-                })
-              }
-              className={inputClass}
-            >
-              <option value="ld">L&amp;D activities</option>
-              <option value="other">Other activities</option>
-            </select>
-          </label>
+          <h2 className="text-lg font-bold">
+            {editingEventId ? "Edit activity" : "New activity and photo gallery"}
+          </h2>
           {(
             [
               ["title", "Activity title", "text"],
@@ -889,6 +969,7 @@ function ContentTab() {
               className="w-full rounded-xl border-2 border-border bg-background p-3 text-base"
             />
           </label>
+          {!editingEventId ? (
           <label className="block">
             <span className="text-sm font-semibold text-muted-foreground">
               Photos (up to {MAX_EVENT_PHOTOS}; JPG, PNG, or WebP; each max 15 MB)
@@ -1022,55 +1103,91 @@ function ContentTab() {
               </>
             ) : null}
           </label>
+          ) : (
+            <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+              To change the gallery or Home cover, use the Home cover button after saving these details.
+            </p>
+          )}
           <button
             type="submit"
-            disabled={createEvent.isPending}
+            disabled={createEvent.isPending || updateEvent.isPending}
             className="min-h-14 w-full rounded-xl bg-primary text-lg font-bold text-primary-foreground"
           >
-            {createEvent.isPending ? "Publishing…" : "Publish activity"}
+            {createEvent.isPending || updateEvent.isPending
+              ? "Saving…"
+              : editingEventId
+                ? "Save activity changes"
+                : "Publish activity"}
           </button>
         </form>
       ) : null}
 
-      <Group
-        title="Circulars"
-        table="circulars"
-        rows={(data?.circulars ?? []).map((c) => ({
-          id: c.id,
-          title: `${c.circular_number} — ${c.title}`,
-          is_published: c.is_published,
-          category: c.category,
-        }))}
-      />
-      <Group
-        title="L&D activities"
-        table="events"
-        rows={(data?.events ?? []).filter((e) => e.activity_type === "ld").map((e) => ({
-          id: e.id,
-          title: e.title,
-          is_published: e.is_published,
-          category: e.category,
-        }))}
-        onEditHomeCover={(activity) => {
-          setHomeCoverActivity(activity);
-          setMessage(null);
-        }}
-      />
-      <Group
-        title="Other activities"
-        table="events"
-        rows={(data?.events ?? []).filter((e) => e.activity_type === "other").map((e) => ({
-          id: e.id,
-          title: e.title,
-          is_published: e.is_published,
-          category: e.category,
-        }))}
-        onEditHomeCover={(activity) => {
-          setHomeCoverActivity(activity);
-          setMessage(null);
-        }}
-      />
-      {homeCoverActivity ? (
+      {section === "circulars" ? (
+        <Group
+          table="circulars"
+          rows={(data?.circulars ?? []).map((c) => ({
+            id: c.id,
+            title: `${c.circular_number} — ${c.title}`,
+            is_published: c.is_published,
+            category: c.category,
+          }))}
+          onEdit={(id) => {
+            const circular = data?.circulars.find((item) => item.id === id);
+            if (!circular) return;
+            setCircularForm({
+              circular_number: circular.circular_number,
+              title: circular.title,
+              summary: circular.summary ?? "",
+              body: circular.body ?? "",
+              category: circular.category ?? "General",
+              department: circular.department ?? "",
+              issued_date: circular.issued_date,
+            });
+            setCircularFile(null);
+            setEditingCircularId(id);
+            setShowCircularForm(true);
+            setMessage(null);
+          }}
+          onDelete={(id, title) => {
+            if (window.confirm(`Delete circular “${title}”? This cannot be undone.`)) deleteCircular.mutate(id);
+          }}
+        />
+      ) : (
+        <Group
+          table="events"
+          rows={(data?.events ?? []).map((event) => ({
+            id: event.id,
+            title: event.title,
+            is_published: event.is_published,
+            category: event.category,
+          }))}
+          onEditHomeCover={(activity) => {
+            setHomeCoverActivity(activity);
+            setMessage(null);
+          }}
+          onEdit={(id) => {
+            const event = data?.events.find((item) => item.id === id);
+            if (!event) return;
+            setEventForm({
+              title: event.title,
+              description: event.description ?? "",
+              activity_type: event.activity_type === "other" ? "other" : "ld",
+              category: event.category ?? "General",
+              location: event.location ?? "",
+              event_date: event.event_date,
+              is_published: event.is_published,
+            });
+            setEventPhotos([]);
+            setEditingEventId(id);
+            setShowEventForm(true);
+            setMessage(null);
+          }}
+          onDelete={(id, title) => {
+            if (window.confirm(`Delete activity “${title}” and its gallery? This cannot be undone.`)) deleteEvent.mutate(id);
+          }}
+        />
+      )}
+      {section === "activities" && homeCoverActivity ? (
         <section className="card-elevated mt-4 p-4" aria-labelledby="home-cover-editor-title">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -1207,16 +1324,6 @@ function ContentTab() {
           )}
         </section>
       ) : null}
-      <Group
-        title="Learning modules"
-        table="learning_modules"
-        rows={(data?.modules ?? []).map((m) => ({
-          id: m.id,
-          title: m.title,
-          is_published: m.is_published,
-          category: m.category,
-        }))}
-      />
     </div>
   );
 }
