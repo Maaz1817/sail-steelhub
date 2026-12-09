@@ -16,12 +16,12 @@ export const Route = createFileRoute("/_authenticated/events")({
       { title: "Activities — SAIL Salem Steel Plant Knowledge Hub" },
       {
         name: "description",
-        content: "L&D and other plant activities with photo galleries for Salem Steel Plant staff.",
+        content: "Plant activities with photo galleries for Salem Steel Plant staff.",
       },
       { property: "og:title", content: "Activities — SAIL Salem Steel Plant Knowledge Hub" },
       {
         property: "og:description",
-        content: "L&D and other plant activities with photo galleries for Salem Steel Plant staff.",
+        content: "Plant activities with photo galleries for Salem Steel Plant staff.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -68,9 +68,6 @@ function EventList({ onOpen }: { onOpen: (id: string) => void }) {
   const { data, isPending } = useQuery({ queryKey: ["events"], queryFn: () => fetchEvents() });
 
   const events = data?.events ?? [];
-  const ldActivities = events.filter((event) => event.activity_type === "ld");
-  const otherActivities = events.filter((event) => event.activity_type === "other");
-
   if (isPending) {
     return (
       <p className="flex items-center gap-2 text-lg text-muted-foreground">
@@ -89,12 +86,15 @@ function EventList({ onOpen }: { onOpen: (id: string) => void }) {
         <p className="card-elevated mt-5 p-5 text-lg text-muted-foreground">{t("events.empty")}</p>
       )}
 
-      <ActivitySection title={t("events.ldActivities")} activities={ldActivities} onOpen={onOpen} />
-      <ActivitySection
-        title={t("events.otherActivities")}
-        activities={otherActivities}
-        onOpen={onOpen}
-      />
+      {events.length > 0 && (
+        <ul className="mt-5 space-y-4">
+          {events.map((event) => (
+            <li key={event.id}>
+              <EventCard event={event} onOpen={onOpen} />
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -106,35 +106,9 @@ type EventRow = {
   category: string | null;
   location: string | null;
   event_date: string;
-  activity_type: string;
   cover_image_url: string | null;
   photo_count: number;
 };
-
-function ActivitySection({
-  title,
-  activities,
-  onOpen,
-}: {
-  title: string;
-  activities: EventRow[];
-  onOpen: (id: string) => void;
-}) {
-  if (!activities.length) return null;
-
-  return (
-    <section className="mt-7" aria-label={title}>
-      <h2 className="text-xl font-bold">{title}</h2>
-      <ul className="mt-4 space-y-4">
-        {activities.map((event) => (
-          <li key={event.id}>
-            <EventCard event={event} onOpen={onOpen} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 function EventCard({ event, onOpen }: { event: EventRow; onOpen: (id: string) => void }) {
   const { t } = useI18n();
