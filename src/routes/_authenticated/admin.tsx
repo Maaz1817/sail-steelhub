@@ -2017,7 +2017,7 @@ function LearningTab() {
         </label>
         <input
           className={inputClass}
-          placeholder="Or paste a YouTube embed URL"
+          placeholder="Or paste a YouTube video link or embed URL"
           value={videoUrl}
           onChange={(e) => {
             setVideoUrl(e.target.value);

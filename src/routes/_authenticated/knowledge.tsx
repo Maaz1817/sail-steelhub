@@ -137,6 +137,31 @@ type ModuleRow = {
   publish_date: string;
 };
 
+/** Turn ordinary YouTube share/watch links into links that are allowed in an iframe. */
+function youTubeVideo(videoUrl: string) {
+  try {
+    const url = new URL(videoUrl);
+    const host = url.hostname.replace(/^www\./, "").toLowerCase();
+    let id = "";
+
+    if (host === "youtu.be") id = url.pathname.split("/").filter(Boolean)[0] ?? "";
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      if (url.pathname === "/watch") id = url.searchParams.get("v") ?? "";
+      else if (url.pathname.startsWith("/embed/") || url.pathname.startsWith("/shorts/")) {
+        id = url.pathname.split("/").filter(Boolean)[1] ?? "";
+      }
+    }
+
+    if (!/^[A-Za-z0-9_-]{6,}$/.test(id)) return null;
+    return {
+      embedUrl: `https://www.youtube-nocookie.com/embed/${id}?rel=0`,
+      watchUrl: `https://www.youtube.com/watch?v=${id}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function ModuleCard({
   module,
   best,
@@ -149,6 +174,7 @@ function ModuleCard({
   featured?: boolean;
 }) {
   const { t } = useI18n();
+  const youtube = module.video_url ? youTubeVideo(module.video_url) : null;
   return (
     <article className={`${featured ? "learning-feature-card" : "learning-card"} card-elevated mt-3 overflow-hidden`}>
       {featured && module.video_url && (
@@ -164,11 +190,12 @@ function ModuleCard({
             </video>
           ) : (
             <iframe
-              src={module.video_url}
+              src={youtube?.embedUrl ?? module.video_url}
               title={module.title}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
               allowFullScreen
               loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
               className="size-full"
             />
           )}
@@ -186,7 +213,7 @@ function ModuleCard({
         )}
         {!featured && module.video_url && (
           <a
-            href={module.video_url}
+            href={youtube?.watchUrl ?? module.video_url}
             target="_blank"
             rel="noreferrer"
             className="mt-3 inline-flex items-center gap-2 text-base font-semibold text-primary underline-offset-4 hover:underline"
