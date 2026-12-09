@@ -88,7 +88,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "employees", label: "Employees" },
   { id: "content", label: "Content" },
   { id: "learning", label: "Learning" },
-  { id: "forms", label: "Forms" },
+  { id: "forms", label: "Articles" },
   { id: "announcements", label: "Announcements" },
   { id: "greetings", label: "Greetings" },
   { id: "audit", label: "Audit" },
@@ -1585,7 +1585,7 @@ function FormsTab() {
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setMessage("Form file must be 15 MB or smaller.");
+      setMessage("Article file must be 15 MB or smaller.");
       return;
     }
     setBusy(true);
@@ -1610,7 +1610,7 @@ function FormsTab() {
       setDescription("");
       setDepartment("");
       setFile(null);
-      setMessage("Form published for employees.");
+      setMessage("Article published for employees.");
       qc.invalidateQueries({ queryKey: ["admin-forms"] });
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Upload failed.");
@@ -1627,10 +1627,10 @@ function FormsTab() {
   return (
     <div>
       <form onSubmit={submit} className="card-elevated space-y-3 p-4">
-        <h2 className="text-lg font-bold">Upload a new form</h2>
+        <h2 className="text-lg font-bold">Upload a new article</h2>
         <input
           className={inputClass}
-          placeholder="Form title"
+          placeholder="Article title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
@@ -1643,7 +1643,7 @@ function FormsTab() {
         <div className="grid grid-cols-2 gap-3">
           <input
             className={inputClass}
-            placeholder="Category — e.g. HR Forms"
+            placeholder="Category — e.g. HR Articles"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />
@@ -1656,7 +1656,7 @@ function FormsTab() {
         </div>
         <input
           type="file"
-          aria-label="Form file"
+          aria-label="Article file"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           className="w-full text-base"
         />
@@ -1670,7 +1670,7 @@ function FormsTab() {
           ) : (
             <Plus aria-hidden className="size-5" />
           )}
-          Publish form
+          Publish article
         </button>
         {message ? <p className="text-base font-semibold text-accent">{message}</p> : null}
       </form>
@@ -1696,12 +1696,12 @@ function FormsTab() {
                 className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-destructive text-base font-bold text-destructive"
               >
                 <Trash2 aria-hidden className="size-5" />
-                Delete form
+                Delete article
               </button>
             </li>
           ))}
           {(data?.forms ?? []).length === 0 ? (
-            <p className="text-lg text-muted-foreground">No forms uploaded yet.</p>
+            <p className="text-lg text-muted-foreground">No articles uploaded yet.</p>
           ) : null}
         </ul>
       )}

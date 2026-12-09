@@ -7,24 +7,28 @@ import { AppShell } from "@/components/AppShell";
 import { useI18n } from "@/lib/i18n";
 import { getForms, getFormDownloadUrl } from "@/lib/forms.functions";
 
-const HR_FORMS_CATEGORY = "HR Forms";
+const HR_ARTICLES_CATEGORY = "HR Articles";
 
 function isHrForm(category: string | null) {
-  return ["hr", "hr forms", "human resources"].includes(category?.trim().toLowerCase() ?? "");
+  return ["hr", "hr forms", "hr articles", "human resources"].includes(category?.trim().toLowerCase() ?? "");
+}
+
+function displayCategory(category: string | null) {
+  return isHrForm(category) ? HR_ARTICLES_CATEGORY : category;
 }
 
 export const Route = createFileRoute("/_authenticated/forms")({
   head: () => ({
     meta: [
-      { title: "Forms — SAIL Salem Steel Plant Knowledge Hub" },
+      { title: "Articles — SAIL Salem Steel Plant Knowledge Hub" },
       {
         name: "description",
-        content: "Download official Salem Steel Plant employee forms and applications.",
+        content: "Read official Salem Steel Plant employee articles and resources.",
       },
-      { property: "og:title", content: "Forms — SAIL Salem Steel Plant Knowledge Hub" },
+      { property: "og:title", content: "Articles — SAIL Salem Steel Plant Knowledge Hub" },
       {
         property: "og:description",
-        content: "Official employee forms available to view and download.",
+        content: "Official employee articles and resources available to open and download.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -47,7 +51,7 @@ function FormsPage() {
   const forms = data?.forms ?? [];
   const categories = useMemo(
     () => [
-      HR_FORMS_CATEGORY,
+      HR_ARTICLES_CATEGORY,
       ...(Array.from(new Set(forms.map((f) => f.category).filter(Boolean))) as string[]).filter(
         (item) => !isHrForm(item),
       ),
@@ -58,7 +62,7 @@ function FormsPage() {
   const filtered = forms.filter((f) => {
     const inCategory =
       category === "__all" ||
-      (category === HR_FORMS_CATEGORY ? isHrForm(f.category) : f.category === category);
+      (category === HR_ARTICLES_CATEGORY ? isHrForm(f.category) : f.category === category);
     const q = query.trim().toLowerCase();
     const inQuery =
       !q ||
@@ -148,7 +152,7 @@ function FormsPage() {
                     <p className="mt-1 text-base text-muted-foreground">{f.description}</p>
                   ) : null}
                   <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                    {[f.category, f.department].filter(Boolean).join(" · ")}
+                    {[displayCategory(f.category), f.department].filter(Boolean).join(" · ")}
                   </p>
                 </div>
               </div>
