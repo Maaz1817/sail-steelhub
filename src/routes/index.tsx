@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { SailLogo } from "@/components/SailLogo";
+import learningDevelopmentLogo from "@/assets/learning-development-logo.jpeg";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/")({
@@ -30,19 +30,23 @@ function SplashScreen() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void navigate({ to: "/login" });
-    }, 1900);
+    }, 3500);
     return () => window.clearTimeout(timer);
   }, [navigate]);
 
   return (
     <main className="surface-steel flex min-h-screen flex-col items-center justify-center px-6 text-center">
       <div className="animate-rise flex flex-col items-center">
-        <div className="rounded-full bg-primary-foreground/95 p-5 shadow-[var(--shadow-lift)]">
-          <SailLogo size={104} priority />
+        <div className="overflow-hidden rounded-[2rem] bg-white p-2 shadow-[var(--shadow-lift)]">
+          <img
+            src={learningDevelopmentLogo}
+            alt="Learning and Development Department, Salem Steel Plant"
+            width={480}
+            height={480}
+            className="max-h-[52vh] w-[min(82vw,25rem)] object-contain"
+          />
         </div>
-        <h1 className="mt-8 text-3xl font-bold tracking-wide">{t("app.org")}</h1>
-        <p className="mt-3 max-w-sm text-lg text-primary-foreground/85">{t("app.name")}</p>
-        <p className="mt-6 text-base font-medium text-accent">{t("splash.tagline")}</p>
+        <p className="mt-5 text-base font-medium text-accent">{t("splash.tagline")}</p>
       </div>
 
       <div

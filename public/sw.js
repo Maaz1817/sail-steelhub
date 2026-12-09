@@ -1,7 +1,7 @@
 // Minimal offline shell for the Arivu web app.
 // Bump this whenever the app shell changes so installed phones get the newest design.
-const CACHE = "arivu-v1";
-const ASSETS = ["/icon-192.png", "/icon-512.png", "/favicon.png", "/manifest.webmanifest"];
+const CACHE = "arivu-v2";
+const ASSETS = ["/app-logo.jpeg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
