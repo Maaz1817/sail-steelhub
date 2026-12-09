@@ -13,7 +13,6 @@ import {
   PartyPopper,
   Play,
   Trash2,
-  Sparkles,
   Pencil,
   Megaphone,
   ImagePlus,
@@ -47,7 +46,6 @@ import {
   adminGetModule,
   adminSaveModule,
   adminDeleteModule,
-  adminAiDraftModule,
   adminCreateLearningVideoUpload,
   adminListAnnouncements,
   adminCreateAnnouncementImageUpload,
@@ -1833,7 +1831,6 @@ function LearningTab() {
   const getFn = useServerFn(adminGetModule);
   const saveFn = useServerFn(adminSaveModule);
   const deleteFn = useServerFn(adminDeleteModule);
-  const draftFn = useServerFn(adminAiDraftModule);
   const videoUploadFn = useServerFn(adminCreateLearningVideoUpload);
 
   const { data, isPending, error } = useQuery({
@@ -1851,7 +1848,6 @@ function LearningTab() {
   const [publishDate, setPublishDate] = useState(todayISO());
   const [isPublished, setIsPublished] = useState(true);
   const [questions, setQuestions] = useState<DraftQuestion[]>([emptyQuestion()]);
-  const [topic, setTopic] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
   function resetForm() {
@@ -1893,28 +1889,6 @@ function LearningTab() {
       setMessage(null);
       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
     },
-  });
-
-  const aiDraft = useMutation({
-    mutationFn: () => draftFn({ data: topic.trim() ? { topic: topic.trim() } : {} }),
-    onSuccess: (r) => {
-      setTitle(r.title);
-      setSummary(r.summary);
-      setCategory(r.category || "Safety");
-      setVideoUrl(r.video_url);
-      setVideoPath(null);
-      setVideoFile(null);
-      setQuestions(
-        (r.questions.length ? r.questions : [emptyQuestion()]).map((q: DraftQuestion) => ({
-          question: q.question,
-          options: [0, 1, 2, 3].map((i) => q.options[i] ?? ""),
-          correct_index: q.correct_index,
-          explanation: q.explanation ?? "",
-        })),
-      );
-      setMessage("AI draft ready — check the video link and questions, then save.");
-    },
-    onError: (e) => setMessage(e instanceof Error ? e.message : "AI draft failed."),
   });
 
   const save = useMutation({
@@ -1984,38 +1958,12 @@ function LearningTab() {
 
   return (
     <div>
-      <section className="card-elevated space-y-3 p-4">
-        <h2 className="text-lg font-bold">Let AI prepare today's lesson</h2>
-        <p className="text-sm text-muted-foreground">
-          One video and 5 quiz questions per day. You can edit everything before saving.
-        </p>
-        <input
-          className={inputClass}
-          placeholder="Topic (optional) — e.g. fire safety, PPE"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-        />
-        <button
-          type="button"
-          onClick={() => aiDraft.mutate()}
-          disabled={aiDraft.isPending}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-primary text-lg font-bold text-primary"
-        >
-          {aiDraft.isPending ? (
-            <Loader2 aria-hidden className="size-5 animate-spin" />
-          ) : (
-            <Sparkles aria-hidden className="size-5" />
-          )}
-          Generate with AI
-        </button>
-      </section>
-
       <form
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
         }}
-        className="card-elevated mt-4 space-y-3 p-4"
+        className="card-elevated space-y-3 p-4"
       >
         <h2 className="text-lg font-bold">{editingId ? "Edit lesson" : "New lesson"}</h2>
         <input
