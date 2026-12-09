@@ -16,6 +16,41 @@ type NotificationRow = {
   created_at: string;
 };
 
+/** Date in the plant's local timezone, rather than the Vercel server's timezone. */
+function indiaToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
+}
+
+/**
+ * Celebration cards are deliberately day-only updates. Clear yesterday's cards
+ * (and their wishes/reads through the database foreign keys), then ensure that
+ * today's birthdays and anniversaries have been generated. Announcements are
+ * intentionally retained until an administrator unpublishes or deletes them.
+ */
+async function refreshDailyCelebrations() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const admin: any = supabaseAdmin;
+  const today = indiaToday();
+  const { error: cleanupError } = await admin
+    .from("notifications")
+    .delete()
+    .in("kind", ["birthday", "anniversary"])
+    .lt("notice_date", today);
+  if (cleanupError) throw new Error("Unable to refresh daily celebrations");
+
+  // This database function is idempotent, so it is safe if the scheduled 9 AM
+  // job has already run. Running it here also covers the first user after midnight.
+  const { error: generateError } = await admin.rpc("generate_daily_celebration_notifications");
+  if (generateError) throw new Error("Unable to prepare today's celebrations");
+}
+
 async function signedAnnouncementImages(admin: any, rows: NotificationRow[]) {
   const paths = [...new Set(rows.map((row) => row.image_path).filter(Boolean))] as string[];
   const signed = await Promise.all(
@@ -32,6 +67,7 @@ export const getNotificationSummary = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const db: any = context.supabase;
+    await refreshDailyCelebrations();
     const [{ data: notifications, error }, { data: reads, error: readsError }] = await Promise.all([
       db.from("notifications").select("id"),
       db.from("notification_reads").select("notification_id").eq("user_id", context.userId),
@@ -50,6 +86,7 @@ export const getNotifications = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const db: any = context.supabase;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await refreshDailyCelebrations();
     const [{ data: notificationRows, error }, { data: reads, error: readsError }] = await Promise.all([
       db.from("notifications")
         .select("id, kind, title, body, image_path, subject_employee_id, announcement_id, notice_date, created_at")

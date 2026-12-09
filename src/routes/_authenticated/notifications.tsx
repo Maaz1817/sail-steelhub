@@ -42,6 +42,8 @@ function NotificationsPage() {
   const { data, isPending, error } = useQuery({
     queryKey: ["notifications"],
     queryFn: () => listFn(),
+    // Keeps an already-open mobile screen in sync when a new day begins.
+    refetchInterval: 60_000,
   });
 
   const markRead = useMutation({
